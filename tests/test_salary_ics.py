@@ -88,6 +88,26 @@ class ParseCalendarTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             salary_ics.parse_calendar(2027, content)
 
+    def test_rejects_a_calendar_without_holidays(self):
+        with self.assertRaises(RuntimeError):
+            salary_ics.parse_calendar(2027, b'<calendar year="2027"><days/></calendar>')
+
+
+class LoadYearsTests(unittest.TestCase):
+    def load_with_404_from(self, first_missing: int) -> dict[int, list[dict]]:
+        def parse_year(year: int) -> list[dict] | None:
+            return [{1: "holiday"}] if year < first_missing else None
+
+        with mock.patch.object(salary_ics, "parse_year", side_effect=parse_year):
+            return salary_ics.load_years(2026, 2028, current_year=2027)
+
+    def test_missing_next_year_ends_the_feed_at_the_current_year(self):
+        self.assertEqual(list(self.load_with_404_from(2028)), [2026, 2027])
+
+    def test_missing_current_year_fails_instead_of_publishing_a_shorter_feed(self):
+        with self.assertRaises(RuntimeError):
+            self.load_with_404_from(2027)
+
 
 class ParseYearTests(unittest.TestCase):
     def test_unpublished_year_returns_none(self):
@@ -110,6 +130,11 @@ class SalaryEventTests(unittest.TestCase):
         rules = [(5, "Salary"), (20, "Mid-month pay")]
         events = salary_ics.generate_salary_events(2027, non_working, {2027}, rules)
         return {str(e["UID"]): e.decoded("DTSTART") for e in events}
+
+    def test_payday_does_not_show_as_busy(self):
+        event = salary_ics.make_salary_event(2027, 2, 5, date(2027, 2, 5), "Salary")
+
+        self.assertEqual(event["TRANSP"], "TRANSPARENT")
 
     def test_payday_on_a_working_saturday_is_not_moved(self):
         paydays = self.paydays_2027()
