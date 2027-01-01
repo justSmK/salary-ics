@@ -186,6 +186,7 @@ def make_salary_event(base_year: int, base_month: int, base_day: int, actual_day
     e.add("dtend", actual_day + timedelta(days=1))
 
     e.add("dtstamp", datetime.now(UTC))
+    e.add("transp", "TRANSPARENT")
 
     # Stable UID tied to intended payday day-of-month, not shifted date
     safe = re.sub(r"[^a-zA-Z0-9]+", "-", summary).strip("-").lower() or "event"
