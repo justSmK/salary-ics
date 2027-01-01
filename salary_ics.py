@@ -57,6 +57,9 @@ def parse_calendar(year: int, content: bytes) -> list[dict[int, str]]:
         month, day = (int(part) for part in node.attrib["d"].split("."))
         listed[date(year, month, day)] = classify_day(node)
 
+    if "holiday" not in listed.values():
+        raise RuntimeError(f"Calendar for year {year} lists no holidays")
+
     months: list[dict[int, str]] = [{} for _ in range(12)]
     day = date(year, 1, 1)
     while day.year == year:
@@ -76,6 +79,21 @@ def parse_year(year: int) -> list[dict] | None:
     months = parse_calendar(year, content)
     logging.info("Parsed calendar for year %d", year)
     return months
+
+
+def load_years(start_year: int, end_year: int, current_year: int) -> dict[int, list[dict]]:
+    months_by_year: dict[int, list[dict]] = {}
+
+    for year in range(start_year, end_year + 1):
+        months = parse_year(year)
+        if months is None:
+            if year <= current_year:
+                raise RuntimeError(f"No calendar for year {year}, which must already be published")
+            logging.info("Stopping at year %d (no data yet)", year)
+            break
+        months_by_year[year] = months
+
+    return months_by_year
 
 
 def build_non_working_dates(months_by_year: dict[int, list[dict]]) -> set[date]:
@@ -247,17 +265,7 @@ def main():
     rules = parse_rules(args.rules)
 
     # Parse one extra year back so Jan paydays can shift into previous Dec safely
-    parse_from = args.start_year - 1
-    parse_to = args.end_year
-
-    months_by_year: dict[int, list[dict]] = {}
-
-    for year in range(parse_from, parse_to + 1):
-        months = parse_year(year)
-        if not months:
-            logging.info("Stopping at year %d (no data yet)", year)
-            break
-        months_by_year[year] = months
+    months_by_year = load_years(args.start_year - 1, args.end_year, datetime.now(UTC).year)
 
     covered_years = set(months_by_year.keys())
     non_working = build_non_working_dates(months_by_year)
