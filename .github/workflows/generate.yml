@@ -3,6 +3,8 @@ name: Refresh salary.ics
 on:
   schedule:
     - cron: "0 6 * * 1"  # weekly, Monday at 06:00 UTC
+  push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -98,3 +100,16 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5
+
+  keep-schedule-enabled:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+
+    permissions:
+      actions: write
+
+    steps:
+      - name: Restart the 60-day inactivity timer of the schedule
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --method PUT "repos/$GITHUB_REPOSITORY/actions/workflows/generate.yml/enable"
